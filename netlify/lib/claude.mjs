@@ -84,7 +84,13 @@ async function callClaude(system, user, maxTokens) {
       const res = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST", signal: ctl.signal,
         headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({ model, max_tokens: maxTokens, system, messages: [{ role: "user", content: user }] }),
+        // The system prompt is the same on every call, so it's cached: repeat reads within 5 minutes
+        // bill at a fraction of the input price. Prompts under the model's minimum just aren't cached.
+        body: JSON.stringify({
+          model, max_tokens: maxTokens,
+          system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+          messages: [{ role: "user", content: user }],
+        }),
       });
       if (res.ok) { data = await res.json(); break; }
       const body = (await res.text()).slice(0, 300);
