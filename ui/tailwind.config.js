@@ -7,8 +7,9 @@ module.exports = {
   ],
   theme: {
     extend: {
-      fontFamily: { sans: ["IBM Plex Sans", "system-ui", "sans-serif"], display: ["Cormorant Garamond", "Georgia", "serif"] },
+      fontFamily: { sans: ["Archivo", "system-ui", "sans-serif"], display: ["Archivo", "system-ui", "sans-serif"] },
       colors: {
+        brand: { DEFAULT: "hsl(var(--brand))", deep: "hsl(var(--brand-deep))" },
         good: "hsl(var(--good))", warn: "hsl(var(--warn))", bad: "hsl(var(--bad))", info: "hsl(var(--info))",
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",

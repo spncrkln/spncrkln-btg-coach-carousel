@@ -2,26 +2,28 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Taken from the original Cross Check: near black, bone text, ochre. The two dimmer
-   text tones are lighter than they were, so small print can actually be read. */
+/* Coach Carousel is the moves desk: broadcast navy, the red of its own app icon, and each
+   team's real colors. Its sister site, Coach Cross-Check, is black, ochre and serif. Keep them apart. */
 @layer base {
   :root {
-    --background: 210 11% 4%;   --foreground: 41 27% 88%;
-    --card: 210 14% 9%;         --card-foreground: 41 27% 88%;
-    --popover: 210 14% 11%;     --popover-foreground: 41 27% 88%;
-    --primary: 38 57% 51%;      --primary-foreground: 38 40% 7%;
-    --secondary: 210 13% 14%;   --secondary-foreground: 41 27% 88%;
-    --muted: 210 13% 12%;       --muted-foreground: 40 10% 66%;
-    --accent: 210 13% 15%;      --accent-foreground: 41 27% 92%;
-    --destructive: 6 52% 58%;   --destructive-foreground: 0 0% 100%;
-    --border: 212 12% 18%;      --input: 212 12% 24%;
-    --ring: 38 57% 51%;         --radius: 4px;
-    --good: 96 32% 60%; --warn: 38 60% 60%; --bad: 8 62% 66%; --info: 203 36% 64%;
+    --background: 216 45% 10%;  --foreground: 210 40% 97%;
+    --card: 216 40% 14%;        --card-foreground: 210 40% 97%;
+    --popover: 216 38% 17%;     --popover-foreground: 210 40% 97%;
+    --primary: 0 0% 100%;       --primary-foreground: 216 50% 12%;
+    --secondary: 215 32% 22%;   --secondary-foreground: 210 40% 97%;
+    --muted: 216 36% 17%;       --muted-foreground: 213 24% 74%;
+    --accent: 215 34% 22%;      --accent-foreground: 0 0% 100%;
+    --destructive: 9 66% 46%;   --destructive-foreground: 0 0% 100%;
+    --border: 215 28% 24%;      --input: 215 24% 36%;
+    --ring: 205 95% 74%;        --radius: 8px;
+    --brand: 8 70% 38%;         --brand-deep: 8 72% 28%;
+    --good: 145 50% 62%; --warn: 41 88% 66%; --bad: 9 92% 74%; --info: 205 88% 76%;
     color-scheme: dark;
   }
   * { @apply border-border; }
   html, body, #root { height: 100%; }
-  body { @apply bg-background text-foreground font-sans antialiased; font-size: 15px; line-height: 1.5; }
+  body { @apply bg-background text-foreground font-sans antialiased; font-size: 15px; line-height: 1.45; }
+  .cond { font-stretch: 75%; }
   :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
   a.src { color: hsl(var(--info)); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: hsl(var(--info) / .4); }
   a.src:hover { text-decoration-color: currentColor; }

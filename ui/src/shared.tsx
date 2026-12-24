@@ -23,10 +23,12 @@ export const day = (d?: string | null, year = true) => {
 
 export const plural = (n: number, one: string, many = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : many}`
 
-export function Wordmark({ a, b }: { a: string; b: string }) {
+/** The arrow is the one on the app icon. */
+export function Wordmark() {
   return (
-    <h1 className="font-display text-[27px] leading-none font-medium whitespace-nowrap">
-      {a} <em className="text-primary">{b}</em>
+    <h1 className="flex items-center gap-2.5 whitespace-nowrap">
+      <svg viewBox="0 0 28 28" className="size-7 shrink-0" aria-hidden><rect width="28" height="28" rx="7" fill="#fff" /><path d="M6 14h15M14.5 7.5 21 14l-6.5 6.5" fill="none" stroke="hsl(var(--brand))" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      <span className="cond text-[25px] sm:text-[27px] font-extrabold leading-none">Coach Carousel</span>
     </h1>
   )
 }
@@ -57,7 +59,7 @@ export function Links({ urls }: { urls?: string[] }) {
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="px-6 py-16 text-center">
-      <p className="font-display text-2xl font-medium">{title}</p>
+      <p className="cond text-[26px] font-bold leading-tight">{title}</p>
       {children && <p className="mt-1 text-muted-foreground">{children}</p>}
     </div>
   )
