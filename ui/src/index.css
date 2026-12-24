@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Taken from the original Cross Check: near black, bone text, ochre. The two dimmer
+   text tones are lighter than they were, so small print can actually be read. */
+@layer base {
+  :root {
+    --background: 210 11% 4%;   --foreground: 41 27% 88%;
+    --card: 210 14% 9%;         --card-foreground: 41 27% 88%;
+    --popover: 210 14% 11%;     --popover-foreground: 41 27% 88%;
+    --primary: 38 57% 51%;      --primary-foreground: 38 40% 7%;
+    --secondary: 210 13% 14%;   --secondary-foreground: 41 27% 88%;
+    --muted: 210 13% 12%;       --muted-foreground: 40 10% 66%;
+    --accent: 210 13% 15%;      --accent-foreground: 41 27% 92%;
+    --destructive: 6 52% 58%;   --destructive-foreground: 0 0% 100%;
+    --border: 212 12% 18%;      --input: 212 12% 24%;
+    --ring: 38 57% 51%;         --radius: 4px;
+    --good: 96 32% 60%; --warn: 38 60% 60%; --bad: 8 62% 66%; --info: 203 36% 64%;
+    color-scheme: dark;
+  }
+  * { @apply border-border; }
+  html, body, #root { height: 100%; }
+  body { @apply bg-background text-foreground font-sans antialiased; font-size: 15px; line-height: 1.5; }
+  :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+  a.src { color: hsl(var(--info)); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: hsl(var(--info) / .4); }
+  a.src:hover { text-decoration-color: currentColor; }
+  ::selection { background: hsl(var(--primary) / .35); }
+  * { scrollbar-width: thin; scrollbar-color: hsl(var(--input)) transparent; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

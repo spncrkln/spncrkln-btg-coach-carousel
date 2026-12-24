@@ -35,3 +35,12 @@ Once a card is saved, scans and tracker uploads can update or merge it but never
 ## Data
 
 All state is stored in the Netlify Blobs store `carousel`, under these keys: `moves`, `roster`, `meta` (scan history), `deleted` (moves you deleted, so scans never recreate them), `seen` (articles already read, kept about a year), `backlog` (articles a run ran out of time for), and `teams` (ESPN logo directory, refreshed weekly).
+
+## Changing the page
+The page lives in `ui/` (React, Tailwind, shadcn/ui) and is built into `public/`. The built files are committed, so Netlify has nothing to build.
+
+```bash
+cd ui
+npm install
+npm run build    # rewrites public/index.html and public/assets/
+```
