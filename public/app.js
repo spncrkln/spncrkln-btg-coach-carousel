@@ -1,4 +1,4 @@
-/* BTG Coach Carousel — dashboard */
+/* BTG Coach Carousel dashboard */
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -78,7 +78,7 @@ function logo(name, cls = "logo") {
     const src = isDark && t.dark ? t.dark : t.logo;
     return cls === "logo"
       ? `<div class="logo"><img src="${esc(src)}" alt="${esc(t.label)}" loading="lazy" onerror="this.parentNode.outerHTML='${esc(monoHtml(name, t.color))}'"></div>`
-      : `<img src="${esc(src)}" alt="" loading="lazy">`;
+      : `<img src="${esc(src)}" alt="" loading="lazy" onerror="this.outerHTML='${esc(monoHtml(name, t.color))}'">`;
   }
   return monoHtml(name, t?.color);
 }
@@ -155,12 +155,12 @@ function render() {
 }
 function renderHeader() {
   const r = S.roster;
-  $("#rosterLine").innerHTML = `Watching <b>${r.count?.toLocaleString() || 0}</b> coaches from <b>${esc(r.source)}</b> · tracker updated ${fmtDate(r.updatedAt)}`;
+  $("#rosterLine").innerHTML = `Watching <b>${r.count?.toLocaleString() || 0}</b> coaches from <b>${esc(r.source)}</b>, updated ${fmtDate(r.updatedAt)}`;
   const sc = S.meta.scanning, last = S.meta.lastScan;
   let html = "";
   if (sc) html = `<span class="live">Scanning…</span> ${esc(sc.stage || "")}`;
-  else if (last) html = `Last scan ${fmtTime(last.finishedAt || last.startedAt)} · ${last.newMoves} new<br>Next auto scan ~${fmtTime(nextScheduled())}`;
-  else html = `No scans yet<br>Next auto scan ~${fmtTime(nextScheduled())}`;
+  else if (last) html = `Last scan ${fmtTime(last.finishedAt || last.startedAt)}, ${last.newMoves} new. Next one around ${fmtTime(nextScheduled())}`;
+  else html = `No scans yet. First one around ${fmtTime(nextScheduled())}`;
   $("#scanStatus").innerHTML = html;
   $("#scanBtn").disabled = !!sc;
   const b = $("#banner");
@@ -170,7 +170,7 @@ function renderHeader() {
 function renderStatusCounts() {
   const c = (f) => S.moves.filter(f).length;
   const opt = (v, label, n) => { const o = document.querySelector(`#status option[value="${v}"]`); if (o) o.textContent = n === undefined ? label : `${label} (${n})`; };
-  opt("unverified", "Unverified · single source", c((m) => m.verified === false && !m.historical && m.status !== "dismissed"));
+  opt("unverified", "Unverified, single source", c((m) => m.verified === false && !m.historical && m.status !== "dismissed"));
   opt("past", "Past seasons", c((m) => m.past));
   opt("historical", "Earlier deaths (before tracking)", c((m) => m.historical));
 }
@@ -184,18 +184,18 @@ function renderStats() {
     ["Last 7 days", c((m) => Date.parse(m.found_at) > week), () => { S.sort = "date-desc"; }],
     ["Needs review", c((m) => m.status === "new"), () => { S.status = "new"; }],
     ["Hired", c((m) => m.move_type === "Hired"), () => { S.typeOn = new Set(["Hired"]); }],
-    ["Fired / out", c((m) => ["Fired", "Resigned", "Departed"].includes(m.move_type)), () => { S.typeOn = new Set(["Fired", "Resigned", "Departed"]); }],
+    ["Fired or out", c((m) => ["Fired", "Resigned", "Departed"].includes(m.move_type)), () => { S.typeOn = new Set(["Fired", "Resigned", "Departed"]); }],
     ["Coaches moved", new Set(act.map((m) => m.row || m.coach_name)).size, null],
   ];
-  $("#stats").innerHTML = items.map(([l, v], i) => `<div class="stat" data-i="${i}"><b>${v}</b><span>${l}</span></div>`).join("");
+  $("#stats").innerHTML = items.map(([l, v, f], i) => { const t = f ? "button" : "div"; return `<${t} class="stat" data-i="${i}"><b>${v}</b><span>${l}</span></${t}>`; }).join("");
   $("#stats").querySelectorAll(".stat").forEach((el) => el.onclick = () => { const f = items[el.dataset.i][2]; if (f) { f(); syncControls(); render(); } });
 }
 function renderChips() {
-  $("#typeChips").innerHTML = S.types.map((t) => `<button class="chip ${S.typeOn.has(t) ? "on" : ""}" data-t="${esc(t)}"><i style="background:${cvar(t)}"></i>${esc(t)}</button>`).join("");
+  $("#typeChips").innerHTML = S.types.map((t) => `<button class="chip ${S.typeOn.has(t) ? "on" : ""}" aria-pressed="${S.typeOn.has(t)}" data-t="${esc(t)}"><i style="background:${cvar(t)}"></i>${esc(t)}</button>`).join("");
   $("#typeChips").querySelectorAll(".chip").forEach((el) => el.onclick = () => { const t = el.dataset.t; S.typeOn.has(t) ? S.typeOn.delete(t) : S.typeOn.add(t); render(); });
 }
 const ARROW = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg>`;
-const srcA = (s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener"><em>${esc(s.source || "Source")}${s.date ? ` · ${esc(fmtShort(s.date))}` : ""}</em><span>${esc(s.title || s.url)}</span></a>`;
+const srcA = (s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener"><span>${esc(s.title || s.url)}</span><em>${esc(s.source || "Source")}${s.date ? `, ${esc(fmtShort(s.date))}` : ""}</em></a>`;
 function srcLinks(m) {
   const all = [...(m.sources || [])].sort((a, b) => String(a.date || "9").localeCompare(String(b.date || "9")));
   if (!all.length) return `<span class="ttl">No source link</span>`;
@@ -206,13 +206,12 @@ function srcLinks(m) {
 }
 function card(m) {
   const toLabel = m.to_team || ({ Retired: "Retired", Fired: "Out", Resigned: "Out", Departed: "Out", "Passed Away": "In memoriam" }[m.move_type] || "TBD");
-  const toLogo = m.to_team ? logo(m.to_team) : `<div class="mono none">—</div>`;
+  const toLogo = m.to_team ? logo(m.to_team) : `<div class="mono none">${m.move_type === "Hired" ? "TBD" : "None"}</div>`;
   const tracker = m.row && S.byRow.get(m.row);
   return `<article class="card ${m.status}" style="--c:${cvar(m.move_type)}">
-    <div class="bar"></div>
     <div class="head">
       <div><button class="coach" data-row="${m.row ?? ""}" data-name="${esc(m.coach_name)}">${esc(m.coach_name)}</button>
-        <div class="rowtag">${m.row ? `Tracker <b>row ${m.row}</b>` : "Not linked to a row"}${tracker?.current ? ` · listed at ${esc(tracker.current)}` : ""}</div></div>
+        <div class="rowtag">${m.row ? `Tracker row ${m.row}` : "Not linked to a row"}${tracker?.current ? `, listed at ${esc(tracker.current)}` : ""}</div></div>
       <div class="badges"><span class="type">${esc(m.move_type)}</span><span class="cert ${esc(m.certainty)}">${esc(m.certainty === "official" ? "official" : "reported")}</span>${m.verified === false ? `<span class="cert single" title="Only one non-major outlet has reported this. It moves to the main feed automatically once a second outlet or a primary source confirms it.">single source</span>` : ""}${m.historical ? `<span class="cert">before tracking</span>` : ""}</div>
     </div>
     <div class="flow">
@@ -221,14 +220,18 @@ function card(m) {
       <div class="side">${toLogo}<div class="team">${esc(m.to_team || toLabel)}</div><div class="ttl">${esc(m.to_title || "")}</div></div>
     </div>
     ${m.summary ? `<div class="summary">${esc(m.summary)}</div>` : ""}
-    ${m.origin === "scan" ? `<div class="match"><span class="lvl ${esc(m.match_confidence)}">${esc(m.match_confidence)} match</span> · ${esc(m.match_reason)}</div>` : ""}
+    ${m.origin === "scan" ? `<details class="match" ${m.match_confidence === "high" ? "" : "open"}><summary><span class="lvl ${esc(m.match_confidence)}">${esc(m.match_confidence)} match</span></summary><p>${esc(m.match_reason)}</p></details>` : ""}
     <div class="srcs">${srcLinks(m)}</div>
     ${sidBox(m)}
-    <div class="foot"><span title="Date of the earliest article that reported this move">First reported ${fmtDate(dateOf(m))}${m.status === "confirmed" ? " · ✓ Confirmed" : m.status === "new" ? " · Needs review" : " · Dismissed"}</span>
+    <div class="foot"><span title="Date of the earliest article that reported this move"><span class="state ${esc(m.status)}">${m.status === "confirmed" ? "Confirmed" : m.status === "new" ? "Needs review" : "Dismissed"}</span>First reported ${fmtDate(dateOf(m))}</span>
       <span class="btns">${m.status !== "confirmed" ? `<button class="btn small" data-act="confirmed" data-id="${m.id}">Confirm</button>` : ""}
       ${m.status !== "dismissed" ? `<button class="btn small" data-act="dismissed" data-id="${m.id}" title="Wrong person or not a real move">Dismiss</button>` : `<button class="btn small" data-act="new" data-id="${m.id}">Restore</button>`}
-      <button class="btn small" data-act="delete" data-id="${m.id}" title="Delete">✕</button></span></div>
+      <button class="btn small" data-act="delete" data-id="${m.id}" title="Delete" aria-label="Delete">✕</button></span></div>
   </article>`;
+}
+function tableSources(list) {
+  const a = (s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.source || "link")}</a>`;
+  return list.slice(0, 2).map(a).join("<br>") + (list.length > 2 ? `<details class="more"><summary>+ ${list.length - 2} more</summary>${list.slice(2).map(a).join("<br>")}</details>` : "");
 }
 function table(list) {
   const cols = [["name", "Coach"], ["row", "Row"], ["type", "Move"], ["from", "From"], ["to", "To"], ["title", "New title"], ["date", "Date"]];
@@ -239,8 +242,8 @@ function table(list) {
     <td><a href="#" class="coachlink" data-row="${m.row ?? ""}" data-name="${esc(m.coach_name)}"><b>${esc(m.coach_name)}</b></a></td>
     <td>${m.row ?? "—"}</td><td><span class="pill">${esc(m.move_type)}</span><br><small>${esc(m.certainty)}</small></td>
     <td>${mini(m.from_team)}<small>${esc(m.from_title || "")}</small></td><td>${mini(m.to_team)}</td>
-    <td>${esc(m.to_title || "")}</td><td>${fmtDate(dateOf(m))}</td>
-    <td>${(m.sources || []).map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.source || "link")}</a>`).join("<br>")}</td>
+    <td>${esc(m.to_title || "")}</td><td class="when">${fmtDate(dateOf(m))}</td>
+    <td>${tableSources(m.sources || [])}</td>
     <td>${m.status === "new" ? `<button class="btn small" data-act="confirmed" data-id="${m.id}">Confirm</button>` : esc(m.status)}</td></tr>`).join("")}
   </tbody></table></div>`;
 }
@@ -396,11 +399,11 @@ function openCoach(row, name) {
     .sort((a, b) => String(dateOf(b)).localeCompare(String(dateOf(a))));
   const kv = c ? [["Tracker row", c.row], ["Listed current team", c.current || "None"], ["Most recent title", c.title], ["Colleges coached", c.colleges], ["NFL teams", c.nflTeams], ["Years coaching", c.years], ["Alma mater", c.alma]]
     .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("") : "<dt>Tracker</dt><dd>Not linked to a row</dd>";
-  $("#coachBody").innerHTML = `<button class="close" onclick="this.closest('dialog').close()">×</button>
+  $("#coachBody").innerHTML = `<button class="close" aria-label="Close" onclick="this.closest('dialog').close()">×</button>
     <h2>${esc(c ? `${c.first} ${c.last}` : name)}</h2><dl class="kv">${kv}</dl>
     <h3>Moves logged (${moves.length})</h3>
-    <div class="timeline">${moves.map((m) => `<div style="--c:${cvar(m.move_type)}"><b>${esc(m.move_type)}</b> · ${esc(m.from_team || "?")} → ${esc(m.to_team || "—")}${m.to_title ? `, ${esc(m.to_title)}` : ""}
-      <small>First reported ${fmtDate(dateOf(m))} · ${esc(m.certainty)} · ${(m.sources || []).map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.source)}</a>`).join(", ")}</small></div>`).join("") || "<div>None yet.</div>"}</div>`;
+    <div class="timeline">${moves.map((m) => `<div style="--c:${cvar(m.move_type)}"><b>${esc(m.move_type)}</b>: ${esc(m.from_team || "Unknown")} → ${esc(m.to_team || "None")}${m.to_title ? `, ${esc(m.to_title)}` : ""}
+      <small>First reported ${fmtDate(dateOf(m))}, ${esc(m.certainty)}. ${(m.sources || []).map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.source)}</a>`).join(", ")}</small></div>`).join("") || "<div>None yet.</div>"}</div>`;
   $("#coachDlg").showModal();
 }
 $("#coachDlg").addEventListener("click", (e) => { if (e.target.id === "coachDlg") e.target.close(); });

@@ -1,7 +1,7 @@
 // Lets the site install as a home-screen app and open when offline.
 // Everything is network first, so updates and synced data always arrive when online;
 // the cached copy is only used when the network fails. /api/* and functions are never cached.
-const CACHE = "btgcc-v1";
+const CACHE = "btgcc-v2";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {

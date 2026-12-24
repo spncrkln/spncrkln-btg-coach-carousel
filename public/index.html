@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#b8321f">
+<meta name="theme-color" content="#12382c">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,27 +14,27 @@
 <title>BTG Coach Carousel</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="styles.css">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23b8321f'/><path d='M8 16h13m-4-5 5 5-5 5' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%2312382c'/><path d='M8 16h13m-4-5 5 5-5 5' stroke='%23e0b04a' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 </head>
 <body>
-<header class="top">
+<header class="band top">
   <div class="brand">
-    <div class="eyebrow">Beyond the Grave · Wild Oak Productions</div>
+    <p class="film">Beyond the Grave</p>
     <h1>Coach Carousel</h1>
     <p class="sub" id="rosterLine">Loading tracker…</p>
   </div>
   <div class="actions">
-    <div class="scanbox">
-      <div id="scanStatus" class="scanstatus">—</div>
+    <div class="btnrow">
       <button id="scanBtn" class="btn primary">Scan now</button>
+      <button id="addBtn" class="btn">Log a move</button>
+      <button id="exportBtn" class="btn">Export confirmed</button>
+      <label class="btn" id="uploadLbl">Upload tracker
+        <input type="file" id="xlsxInput" accept=".xlsx,.xlsm,.xls" class="offscreen">
+      </label>
     </div>
-    <label class="btn ghost" id="uploadLbl">Upload tracker .xlsx
-      <input type="file" id="xlsxInput" accept=".xlsx,.xlsm,.xls" hidden>
-    </label>
-    <button id="exportBtn" class="btn ghost">Export confirmed</button>
-    <button id="addBtn" class="btn ghost">Log a move</button>
+    <div id="scanStatus" class="scanstatus"></div>
   </div>
 </header>
 
@@ -43,12 +43,11 @@
 <section class="stats" id="stats"></section>
 
 <section class="controls">
-  <input id="q" type="search" placeholder="Search coach, school, team, title, or row #">
-  <div class="chips" id="typeChips"></div>
   <div class="row">
-    <select id="level"><option value="">All levels</option><option value="NFL">NFL</option><option value="FBS">FBS</option><option value="FCS">FCS</option><option value="Other">Other college / CFL / HS</option></select>
-    <select id="status"><option value="active">New + Confirmed</option><option value="new">Needs review</option><option value="confirmed">Confirmed</option><option value="unverified">Unverified · single source</option><option value="historical">Earlier deaths (before tracking)</option><option value="past">Past seasons</option><option value="dismissed">Dismissed</option><option value="">Everything</option></select>
-    <select id="sort">
+    <input id="q" type="search" aria-label="Search moves" placeholder="Search coach, school, team, title, or row #">
+    <select id="level" aria-label="Level"><option value="">All levels</option><option value="NFL">NFL</option><option value="FBS">FBS</option><option value="FCS">FCS</option><option value="Other">Other college / CFL / HS</option></select>
+    <select id="status" aria-label="Status"><option value="active">New + Confirmed</option><option value="new">Needs review</option><option value="confirmed">Confirmed</option><option value="unverified">Unverified, single source</option><option value="historical">Earlier deaths (before tracking)</option><option value="past">Past seasons</option><option value="dismissed">Dismissed</option><option value="">Everything</option></select>
+    <select id="sort" aria-label="Sort by">
       <option value="date-desc">Newest first (by first report)</option><option value="date-asc">Oldest first (by first report)</option>
       <option value="name-asc">Coach A–Z</option><option value="row-asc">Spreadsheet row</option>
       <option value="from-asc">From school A–Z</option><option value="to-asc">To school A–Z</option>
@@ -56,6 +55,7 @@
     </select>
     <div class="seg" role="tablist"><button data-view="cards" class="on">Cards</button><button data-view="table">Table</button></div>
   </div>
+  <div class="chips" id="typeChips"></div>
 </section>
 
 <main id="list"></main>
@@ -91,7 +91,7 @@
     </div>
     <label>Source link<input name="source_url" type="url" placeholder="https://"></label>
     <label>Note<input name="summary"></label>
-    <div class="formbtns"><button value="cancel" class="btn ghost" formnovalidate>Cancel</button><button value="save" class="btn primary">Save move</button></div>
+    <div class="formbtns"><button value="cancel" class="btn" formnovalidate>Cancel</button><button value="save" class="btn primary">Save move</button></div>
   </form>
 </dialog>
 
