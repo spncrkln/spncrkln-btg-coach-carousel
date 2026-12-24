@@ -17,8 +17,8 @@ import type { Coach, Move, Sid, SidResult, Source, State } from './types'
 const COLOR: Record<string, string> = { Hired: '#93c07a', Promoted: '#8bb3d6', 'Title Change': '#8bb3d6', Interim: '#7fbdbd', Fired: '#dd7c6c', Resigned: '#d9a95a', Departed: '#c79a73', Retired: '#a9adb0', 'Passed Away': '#d8d3c8' }
 const main = (m: Move) => m.verified !== false && !m.historical && !m.past
 const QUEUES: [string, string, (m: Move) => boolean][] = [
-  ['new', 'Needs review', (m) => main(m) && m.status === 'new'],
   ['confirmed', 'Confirmed', (m) => main(m) && m.status === 'confirmed'],
+  ['new', 'Needs review', (m) => main(m) && m.status === 'new'],
   ['active', 'New and confirmed', (m) => main(m) && m.status !== 'dismissed'],
   ['unverified', 'Single source', (m) => m.verified === false && !m.historical && !m.past && m.status !== 'dismissed'],
   ['historical', 'Earlier deaths', (m) => !!m.historical],
@@ -45,7 +45,7 @@ const outWord = (m: Move) => m.to_team || ({ Retired: 'Retired', 'Passed Away': 
 export default function Carousel() {
   const [data, setData] = useState<State | null>(null), [error, setError] = useState<string | null>(null), [teamCount, teamsIn] = useState(0)
   const [panel, setPanel] = useState<Panel>(null), [busy, setBusy] = useState<string | null>(null)
-  const [queue, setQueue] = useState('new'), [types, setTypes] = useState<Set<string>>(new Set()), [level, setLevel] = useState('all'), [sort, setSort] = useState('new'), [q, setQ] = useState('')
+  const [queue, setQueue] = useState('confirmed'), [types, setTypes] = useState<Set<string>>(new Set()), [level, setLevel] = useState('all'), [sort, setSort] = useState('new'), [q, setQ] = useState('')
   const [curId, setCur] = useState<string | null>(null), [sheet, setSheet] = useState(false)
   const wide = useWide(1100), search = useRef<HTMLInputElement>(null), listRef = useRef<HTMLDivElement>(null)
   const file = useRef<HTMLInputElement>(null), pending = useRef(new Map<string, string>())
