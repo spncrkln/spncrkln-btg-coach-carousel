@@ -21,3 +21,5 @@ export const getMoves = () => getJSON("moves", []);
 export const setMoves = (m) => setJSON("moves", m);
 export const getMeta = () => getJSON("meta", { runs: [] });
 export const setMeta = (m) => setJSON("meta", m);
+// Changes only the given fields on the latest saved copy, so one writer can't undo another's update.
+export const patchMeta = async (p) => setMeta({ ...(await getMeta()), ...p });

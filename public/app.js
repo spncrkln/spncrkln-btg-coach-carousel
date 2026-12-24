@@ -98,6 +98,7 @@ async function api(path, opts = {}) {
 async function load() {
   const st = await api("state");
   S.moves = st.moves; S.meta = st.meta || {}; S.roster = st.roster; S.types = st.moveTypes; S.sources = st.sources; S.hasKey = st.hasKey;
+  S.sids = st.sids || [];
   S.byRow = new Map(S.roster.coaches.map((c) => [c.row, c]));
   render();
   return st;
@@ -111,9 +112,10 @@ async function loadTeams() {
 function filtered() {
   const q = norm(S.q).trim();
   let list = S.moves.filter((m) => {
-    const main = m.verified !== false && !m.historical;
+    const main = m.verified !== false && !m.historical && !m.past;
     if (S.status === "active" && (m.status === "dismissed" || !main)) return false;
-    if (S.status === "unverified" && (m.verified !== false || m.historical || m.status === "dismissed")) return false;
+    if (S.status === "past" && !m.past) return false;
+    if (S.status === "unverified" && (m.past || m.verified !== false || m.historical || m.status === "dismissed")) return false;
     if (S.status === "historical" && !m.historical) return false;
     if (["new", "confirmed"].includes(S.status) && (m.status !== S.status || !main)) return false;
     if (S.status === "dismissed" && m.status !== "dismissed") return false;
@@ -146,7 +148,7 @@ const dateOf = (m) => m.first_reported || (m.sources || []).map((x) => x.date).f
 const fmtShort = (d) => { const x = new Date(String(d).slice(0, 10) + "T12:00:00"); return isNaN(x) ? "" : x.toLocaleDateString(undefined, { month: "short", day: "numeric" }); };
 const fmtDate = (d) => { if (!d) return ""; const x = new Date(d.length === 10 ? d + "T12:00:00" : d); return x.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); };
 const fmtTime = (d) => new Date(d).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-function nextScheduled() { const d = new Date(); d.setUTCMinutes(0, 0, 0); d.setUTCHours(Math.floor(d.getUTCHours() / 4) * 4 + 4); return d; }
+function nextScheduled() { const d = new Date(); d.setUTCMinutes(0, 0, 0); d.setUTCHours(Math.floor(d.getUTCHours() / 8) * 8 + 8); return d; }
 
 function render() {
   renderHeader(); renderStats(); renderChips(); renderList(); renderLog();
@@ -169,11 +171,12 @@ function renderStatusCounts() {
   const c = (f) => S.moves.filter(f).length;
   const opt = (v, label, n) => { const o = document.querySelector(`#status option[value="${v}"]`); if (o) o.textContent = n === undefined ? label : `${label} (${n})`; };
   opt("unverified", "Unverified · single source", c((m) => m.verified === false && !m.historical && m.status !== "dismissed"));
+  opt("past", "Past seasons", c((m) => m.past));
   opt("historical", "Earlier deaths (before tracking)", c((m) => m.historical));
 }
 function renderStats() {
   renderStatusCounts();
-  const act = S.moves.filter((m) => m.status !== "dismissed" && m.verified !== false && !m.historical);
+  const act = S.moves.filter((m) => m.status !== "dismissed" && m.verified !== false && !m.historical && !m.past);
   const week = Date.now() - 7 * 864e5;
   const c = (f) => act.filter(f).length;
   const items = [
@@ -220,6 +223,7 @@ function card(m) {
     ${m.summary ? `<div class="summary">${esc(m.summary)}</div>` : ""}
     ${m.origin === "scan" ? `<div class="match"><span class="lvl ${esc(m.match_confidence)}">${esc(m.match_confidence)} match</span> · ${esc(m.match_reason)}</div>` : ""}
     <div class="srcs">${srcLinks(m)}</div>
+    ${sidBox(m)}
     <div class="foot"><span title="Date of the earliest article that reported this move">First reported ${fmtDate(dateOf(m))}${m.status === "confirmed" ? " · ✓ Confirmed" : m.status === "new" ? " · Needs review" : " · Dismissed"}</span>
       <span class="btns">${m.status !== "confirmed" ? `<button class="btn small" data-act="confirmed" data-id="${m.id}">Confirm</button>` : ""}
       ${m.status !== "dismissed" ? `<button class="btn small" data-act="dismissed" data-id="${m.id}" title="Wrong person or not a real move">Dismiss</button>` : `<button class="btn small" data-act="new" data-id="${m.id}">Restore</button>`}
@@ -244,11 +248,12 @@ function renderList() {
   const list = filtered();
   const el = $("#list");
   if (!S.moves.length) {
-    el.innerHTML = `<div class="empty"><h3>No moves logged yet</h3><p>The first automatic scan runs within four hours, or hit <b>Scan now</b>. Moves show up here as Claude matches news to coaches in your tracker.</p></div>`;
+    el.innerHTML = `<div class="empty"><h3>No moves logged yet</h3><p>The first automatic scan runs within eight hours, or hit <b>Scan now</b>. Moves show up here as Claude matches news to coaches in your tracker.</p></div>`;
   } else if (!list.length) {
     el.innerHTML = `<div class="empty"><h3>Nothing matches</h3><p>Try clearing the search or filters.</p></div>`;
   } else el.innerHTML = S.view === "table" ? table(list) : `<div class="grid">${list.map(card).join("")}</div>`;
   el.querySelectorAll("[data-act]").forEach((b) => b.onclick = () => act(b.dataset.id, b.dataset.act));
+  el.querySelectorAll("[data-sid]").forEach((b) => b.onclick = () => checkSid(b.dataset.sid));
   el.querySelectorAll(".coach, .coachlink").forEach((b) => b.onclick = (e) => { e.preventDefault(); openCoach(b.dataset.row, b.dataset.name); });
   el.querySelectorAll("th[data-sort]").forEach((th) => th.onclick = () => {
     const [k, d] = S.sort.split("-"); const c = th.dataset.sort;
@@ -259,7 +264,7 @@ function renderLog() {
   const runs = S.meta.runs || [];
   const srcs = S.sources || { footballscoop: [], feeds: [] };
   $("#logBody").innerHTML = `
-    <p>Scans run automatically about every 8 hours. There's no cap on how many articles Claude reads: if one run can't finish within Netlify's 15-minute limit, it saves its progress and starts a follow-up run. Each one reads FootballScoop's homepage and Jobs Scoop pages, ESPN's college and NFL feeds, and Google News searches covering 247Sports, On3, school press releases, NFL and CFL staff news. Only articles that mention a coach from your tracker by name are sent to Claude.</p>
+    <p>Scans run automatically about every 8 hours. There's no cap on how many articles Claude reads: if one run can't finish within Netlify's 15-minute limit, it saves its progress and starts a follow-up run. Each one reads every story FootballScoop published this month and last month, its carousel trackers, ESPN's college and NFL feeds, and Google News searches covering 247Sports, On3, school press releases, NFL and CFL staff news. Only articles that mention a coach from your tracker by name are sent to Claude.</p>
     <ul>${[...srcs.footballscoop.map((u) => "FootballScoop · " + u.replace("https://www.footballscoop.com", "")), ...srcs.feeds].map((s) => `<li>${esc(s)}</li>`).join("")}</ul>
     ${runs[0]?.nameSearch ? `<p>${esc(runs[0].nameSearch)}. Every coach in the tracker is also searched by name on a rotating basis, so a full pass of all ${S.roster.count?.toLocaleString() || ""} names takes about three scans.${runs[0].skippedOld ? ` Last scan skipped ${runs[0].skippedOld} move(s) your tracker already reflects.` : ""}</p>` : ""}
     ${runs[0]?.rejected?.length || runs[0]?.skips ? `<details><summary>What the last scan filtered out</summary>
@@ -269,6 +274,116 @@ function renderLog() {
     ${runs.map((r) => `<tr><td>${fmtTime(r.startedAt)}</td><td>${esc(r.trigger)}${r.chain ? ` (part ${r.chain + 1})` : ""}</td><td>${r.collected}</td><td>${r.newItems}</td><td>${r.relevant}</td><td>${r.withCandidates}</td><td>${r.claudeCalls}</td><td>${r.newMoves}</td><td>${r.remaining ?? 0}</td>
     <td>${r.errors?.length ? `<details><summary>${r.errors.length}</summary>${r.errors.map((e) => `<div>${esc(e)}</div>`).join("")}</details>` : "—"}</td></tr>`).join("")}</tbody></table>` : "<p>No scans have run yet.</p>"}`;
 }
+
+/* ---------- SID re-check ---------- */
+// Same team by name, the way logos are matched.
+function sameTeam(a, b) {
+  if (!a || !b) return false;
+  const x = norm(a).trim(), y = norm(b).trim();
+  if (x === y) return true;
+  const p = strictTeam(a), q = strictTeam(b);
+  return !!p && !!q && p === q;
+}
+function strictTeam(name) {
+  if (!TEAM_MAP) return null;
+  const base = norm(String(name).replace(/[()]/g, " ")).trim();
+  const bare = base.replace(/^the /, "").replace(/^university of /, "").replace(/ university$/, "");
+  for (const k of [base, ALIAS[base], bare, ALIAS[bare], bare.replace(/ st$/, " state")]) if (k && TEAM_MAP.has(k)) return TEAM_MAP.get(k);
+  return null;
+}
+const sidFor = (team) => (S.sids || []).find((x) => sameTeam(x.team, team));
+// The tracker's own SID and comms emails stay in this browser. They're saved here on upload, never sent to the site.
+function trackerSids(team) {
+  let all = []; try { all = JSON.parse(localGet("sidEmails") || "[]"); } catch {}
+  return [...new Set(all.filter((x) => sameTeam(x.team, team)).flatMap((x) => x.emails))];
+}
+function sidBox(m) {
+  if (!m.to_team) return "";
+  const s = sidFor(m.to_team);
+  const busy = s && ["queued", "checking"].includes(s.status) && Date.now() - Date.parse(s.queuedAt) < 14 * 60e3;
+  const btn = `<button class="btn small" data-sid="${esc(m.id)}" ${busy ? "disabled" : ""}>${busy ? "Checking…" : "Re-check SID"}</button>`;
+  const shown = s?.status === "done" ? s : s?.last;
+  let body = "";
+  if (shown) {
+    const old = trackerSids(m.to_team), low = old.map((e) => e.toLowerCase());
+    const found = shown.contacts.map((c) => c.email?.toLowerCase()).filter(Boolean);
+    body = shown.contacts.map((c) => `<div><b>${esc(c.name)}</b>${c.role === "backup" ? " (backup)" : ""}, ${esc(c.title)}<br>${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : "Email not published"}${c.source_url ? ` · <a href="${esc(c.source_url)}" target="_blank" rel="noopener">source</a>` : ""}${c.email && low.includes(c.email.toLowerCase()) ? ` · <span class="ok">matches your tracker</span>` : ""}</div>`).join("") || "<div>No football contact found.</div>";
+    if (old.length && found.length && !found.some((e) => low.includes(e))) body += `<div class="warn">Your tracker has ${esc(old.join(", "))}</div>`;
+    if (shown.note) body += `<div>${esc(shown.note)}</div>`;
+    body += `<div class="ttl">Checked ${fmtDate(shown.checkedAt)}${shown.confidence ? ` · ${esc(shown.confidence)} confidence` : ""}</div>`;
+  }
+  if (s?.status === "failed") body += `<div class="warn">The last check didn't finish: ${esc(s.error)}</div>`;
+  return `<div class="sid"><div class="sidhead"><span>SID at ${esc(m.to_team)}</span>${btn}</div>${body}</div>`;
+}
+let sidTimer = null;
+async function checkSid(id) {
+  try {
+    const r = await api("sid", { method: "POST", body: JSON.stringify({ id }) });
+    S.sids = [...S.sids.filter((x) => x.key !== r.sid.key), r.sid];
+    renderList(); pollSids();
+  } catch (e) { alert(e.message); }
+}
+function pollSids() {
+  clearTimeout(sidTimer);
+  if (!S.sids.some((x) => ["queued", "checking"].includes(x.status) && Date.now() - Date.parse(x.queuedAt) < 14 * 60e3)) return;
+  sidTimer = setTimeout(async () => {
+    const before = JSON.stringify(S.sids);
+    try { S.sids = (await api("sid")).sids; } catch {}
+    if (JSON.stringify(S.sids) !== before) renderList();
+    pollSids();
+  }, 5000);
+}
+
+/* ---------- export confirmed moves ---------- */
+const splitList = (s) => String(s || "").split(",").map((x) => x.trim()).filter(Boolean);
+const OUT = ["Fired", "Resigned", "Departed", "Retired", "Passed Away"];
+// What each coach's tracker row should say after their confirmed moves. Headers match the Coaches tab.
+function trackerUpdates(moves) {
+  const byCoach = new Map();
+  for (const m of [...moves].sort((a, b) => String(dateOf(a)).localeCompare(String(dateOf(b))))) {
+    const k = m.row || m.coach_name; if (!byCoach.has(k)) byCoach.set(k, []); byCoach.get(k).push(m);
+  }
+  const rows = [];
+  for (const ms of byCoach.values()) {
+    const c = S.byRow.get(ms[0].row) || {};
+    let current = c.current || "", title = c.title || "", nfl = !!c.nfl;
+    const colleges = splitList(c.colleges), nflTeams = splitList(c.nflTeams);
+    let last = ms[0];
+    for (const m of ms) {
+      if (OUT.includes(m.move_type)) {
+        // A late report about the old job doesn't undo a hire that's already logged.
+        const hired = ms.some((x) => x !== m && !OUT.includes(x.move_type) && sameTeam(x.to_team, current) && !sameTeam(m.from_team, current));
+        if (hired && m.from_team && m.move_type !== "Passed Away") continue;
+        current = "";
+      } else {
+        current = m.to_team || current; if (m.to_title) title = m.to_title;
+        const tm = strictTeam(current);
+        if (tm?.league === "NFL") { nfl = true; current = tm.names[0]; if (!nflTeams.some((x) => sameTeam(x, current))) nflTeams.push(tm.names[3] || current); }
+        else if (levelOf(m) !== "Other" && !colleges.some((x) => sameTeam(x, current))) colleges.push(current);
+      }
+      last = m;
+    }
+    const same = (current ? sameTeam(current, c.current) : !c.current) && norm(title) === norm(c.title || "");
+    const [first, ...rest] = ms[0].coach_name.split(" ");
+    rows.push({ ROW: ms[0].row || "", "FIRST NAME": c.first || first, "LAST NAME": c.last || rest.join(" "),
+      "CURRENT SCHOOL/TEAM": current || "None", "COLLEGE(S) COACHED": colleges.join(", "), "HIGHEST/MOST RECENT POSITION": title,
+      "NFL (Y/N)": nfl ? "Y" : "N", "NFL TEAM(S) COACHED": nflTeams.join(", ") || "None",
+      "NEEDS UPDATE?": same ? "No, tracker matches" : "Yes", "WHAT HAPPENED": ms.map((m) => `${m.move_type}${m.from_team ? ` from ${m.from_team}` : ""}${m.to_team ? ` to ${m.to_team}` : ""}`).join("; "),
+      "FIRST REPORTED": dateOf(last), SOURCE: last.sources?.[0]?.url || "" });
+  }
+  return rows.sort((a, b) => (a["NEEDS UPDATE?"] === "Yes" ? 0 : 1) - (b["NEEDS UPDATE?"] === "Yes" ? 0 : 1) || (a.ROW || 1e9) - (b.ROW || 1e9));
+}
+function exportConfirmed() {
+  const done = S.moves.filter((m) => m.status === "confirmed" && !m.past);
+  if (!done.length) return alert("Nothing to export yet. Hit Confirm on the moves you've checked, then export again.");
+  const all = done.map((m) => ({ ROW: m.row || "", COACH: m.coach_name, MOVE: m.move_type, "FROM SCHOOL/TEAM": m.from_team || "", "FROM TITLE": m.from_title || "", "TO SCHOOL/TEAM": m.to_team || "", "NEW TITLE": m.to_title || "", "FIRST REPORTED": dateOf(m), SOURCES: (m.sources || []).slice(0, 3).map((s) => s.url).join("  ") }));
+  const wb = XLSX.utils.book_new();
+  const sheet = (name, rows, w) => { const ws = XLSX.utils.json_to_sheet(rows); ws["!cols"] = w.map((wch) => ({ wch })); XLSX.utils.book_append_sheet(wb, ws, name); };
+  sheet("Tracker updates", trackerUpdates(done), [6, 14, 16, 26, 50, 36, 10, 24, 20, 44, 14, 50]);
+  sheet("All confirmed moves", all, [6, 22, 14, 26, 30, 26, 30, 14, 60]);
+  XLSX.writeFile(wb, `BTG_Confirmed_Moves_${new Date().toISOString().slice(0, 10)}.xlsx`);
+}
+$("#exportBtn").onclick = () => { try { exportConfirmed(); } catch (e) { alert("The export didn't work: " + e.message); } };
 
 /* ---------- coach dialog ---------- */
 function openCoach(row, name) {
@@ -289,7 +404,7 @@ $("#coachDlg").addEventListener("click", (e) => { if (e.target.id === "coachDlg"
 /* ---------- actions ---------- */
 async function act(id, a) {
   try {
-    if (a === "delete") { if (!confirm("Delete this move permanently?")) return; await api("moves/" + id, { method: "DELETE" }); S.moves = S.moves.filter((m) => m.id !== id); }
+    if (a === "delete") { if (!confirm("Delete this move? Scans will never bring it back.")) return; await api("moves/" + id, { method: "DELETE" }); S.moves = S.moves.filter((m) => m.id !== id); }
     else { await api("moves/" + id, { method: "PATCH", body: JSON.stringify({ status: a }) }); S.moves.find((m) => m.id === id).status = a; }
     render();
   } catch (e) { alert(e.message); }
@@ -319,15 +434,18 @@ $("#xlsxInput").onchange = async (e) => {
     if (!name) throw new Error("Couldn't find a tab named Coaches in that file.");
     const ws = wb.Sheets[name]; const rng = XLSX.utils.decode_range(ws["!ref"]);
     const cell = (r, c) => { const v = ws[XLSX.utils.encode_cell({ r, c })]; const s = v ? String(v.w ?? v.v ?? "").trim() : ""; return /^(none|n\/a)$/i.test(s) ? "" : s; };
-    const coaches = [];
+    const coaches = [], sidEmails = new Map();
     for (let r = 3; r <= rng.e.r; r++) { // Excel row 4 = index 3
       const first = cell(r, 0), last = cell(r, 1);
       if (!first && !last) continue;
+      const team = cell(r, 5), emails = (cell(r, 3).match(/[^\s/,;]+@[^\s/,;]+\s*\((?:[^)]*\b)?(?:SID|COMMS)\b[^)]*\)/gi) || []).map((x) => x.replace(/\s*\(.*/, ""));
+      if (team && emails.length) sidEmails.set(team, [...new Set([...(sidEmails.get(team) || []), ...emails])]);
       coaches.push({ row: r + 1, first, last, alma: cell(r, 4), current: cell(r, 5), colleges: cell(r, 7), title: cell(r, 8), years: cell(r, 10), nfl: cell(r, 11).toUpperCase() === "Y", nflTeams: cell(r, 12), nflYears: cell(r, 13) });
     }
     const res = await api("roster", { method: "POST", body: JSON.stringify({ fileName: f.name, coaches }) });
+    localSet("sidEmails", JSON.stringify([...sidEmails].map(([team, emails]) => ({ team, emails }))));
     await load();
-    alert(`Tracker updated: ${res.count.toLocaleString()} coaches loaded from the Coaches tab. Row numbers now match ${f.name}.`);
+    alert(`Tracker updated: ${res.count.toLocaleString()} coaches loaded from the Coaches tab. Row numbers now match ${f.name}.${res.moved ? ` ${res.moved} card(s) followed their coach to a new row.` : ""}${res.lost?.length ? ` These coaches have cards but aren't in this file, so their cards are kept without a row: ${res.lost.join(", ")}.` : ""}`);
   } catch (err) { alert(err.message); }
   lbl.firstChild.textContent = old; e.target.value = "";
 };
@@ -364,5 +482,5 @@ $("#sort").onchange = (e) => { S.sort = e.target.value; renderList(); };
 document.querySelectorAll(".seg button").forEach((b) => b.onclick = () => { S.view = b.dataset.view; localSet("view", S.view); syncControls(); renderList(); });
 
 syncControls();
-load().then((st) => { if (st.meta?.scanning) poll(); }).catch((e) => { $("#list").innerHTML = `<div class="empty"><h3>Couldn't load</h3><p>${esc(e.message)}</p></div>`; });
+load().then((st) => { if (st.meta?.scanning) poll(); pollSids(); }).catch((e) => { $("#list").innerHTML = `<div class="empty"><h3>Couldn't load</h3><p>${esc(e.message)}</p></div>`; });
 loadTeams();

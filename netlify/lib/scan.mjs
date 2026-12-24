@@ -1,8 +1,10 @@
-import { SCOOP_PAGES, RSS_FEEDS, MOVE_WORDS, NAMES_PER_QUERY, NAME_QUERIES_PER_SCAN, nameQuery } from "./sources.mjs";
+import { SCOOP_PAGES, scoopSitemaps, RSS_FEEDS, MOVE_WORDS, NAMES_PER_QUERY, NAME_QUERIES_PER_SCAN, nameQuery } from "./sources.mjs";
 import { buildNameIndex, findCandidates, norm } from "./names.mjs";
-import { extractMoves, verifyMove, recheckCard } from "./claude.mjs";
+import { extractMoves, verifyMove } from "./claude.mjs";
 import { getTeams } from "./teams.mjs";
-import { getRoster, getMoves, setMoves, getMeta, setMeta, getJSON, setJSON } from "./store.mjs";
+import { setTeamDirectory, isKnownTeam, sameTeam, strictSame } from "./teamnames.mjs";
+import { relink } from "./relink.mjs";
+import { getRoster, getMoves, setMoves, getMeta, patchMeta, getJSON, setJSON } from "./store.mjs";
 
 const UA = "Mozilla/5.0 (compatible; BTGCoachCarousel/1.0)";
 // No cap on how many articles Claude reads. Netlify stops any single background run at 15 min,
@@ -12,7 +14,16 @@ const SAVE_EVERY = 8;          // checkpoint moves + seen list every N Claude re
 const CONCURRENCY = 6;
 const MAX_CHAIN = 25;          // follow-up runs allowed for one scan (~5 hours of reading)
 
-async function get(url, ms = 25000) {
+async function get(url, ms = 25000, retry = true) {
+  try { return await getOnce(url, ms); }
+  catch (e) {
+    // One more try when a site is briefly busy, so a rate limit doesn't skip that batch of coaches.
+    if (!retry || !/HTTP (429|5\d\d)/.test(e.message)) throw e;
+    await new Promise((r) => setTimeout(r, 6000 + Math.random() * 6000));
+    return getOnce(url, ms);
+  }
+}
+async function getOnce(url, ms) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), ms);
   try {
@@ -73,6 +84,12 @@ export function parseScoopListing(html) {
   return [...out.values()];
 }
 
+// FootballScoop's sitemaps list every story it publishes, unlike its section pages, which only carry a handful of links.
+export function parseScoopSitemap(xml) {
+  const links = [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => `href="${m[1]}"`).join("\n");
+  return parseScoopListing(links);
+}
+
 export function parseScoopArticle(html) {
   const og = (p) => (html.match(new RegExp(`<meta[^>]+property="${p}"[^>]+content="([^"]*)"`, "i")) || [])[1];
   const title = decode(og("og:title") || (html.match(/<title>([^<]*)/i) || [])[1] || "");
@@ -99,6 +116,7 @@ export async function collect(log, roster, meta) {
   const items = [];
   const jobs = [
     ...SCOOP_PAGES.map((u) => ({ name: `FootballScoop ${u.replace("https://www.footballscoop.com", "") || "/"}`, run: async () => parseScoopListing(await get(u)) })),
+    ...scoopSitemaps().map((u) => ({ name: `FootballScoop ${u.split("/").pop()}`, run: async () => parseScoopSitemap(await get(u)) })),
     ...RSS_FEEDS.map((f) => ({ name: f.name, run: async () => parseRss(await get(f.url), f.name) })),
   ];
   // Rotating name searches: a slice of the tracker each scan, wrapping around the whole list.
@@ -133,8 +151,6 @@ const CERT_RANK = { reported: 1, official: 2 };
 const CONF_RANK = { low: 0, medium: 1, high: 2 };
 const MAX_SOURCES = 40;
 const t = (x) => norm(x || "").trim();
-const sameTeam = (a, b) => { const x = t(a), y = t(b); return !x || !y || x === y || (` ${x} `).includes(` ${y} `) || (` ${y} `).includes(` ${x} `); };
-const strictSame = (a, b) => !!t(a) && !!t(b) && sameTeam(a, b);
 const days = (a, b) => Math.abs(Date.parse(a || 0) - Date.parse(b || 0)) / 864e5;
 const d10 = (x) => (x ? String(x).slice(0, 10) : null);
 
@@ -204,12 +220,7 @@ const GENERIC = new RegExp("\\b(" + [
   "elsewhere", "n a", "none", "unspecified", "multiple", "several", "opening", "vacancy", "landing spot",
   "(college|nfl|cfl|power (4|four|5|five)|sec|big ten|acc|big 12) (team|program|school|job)s?",
 ].join("|") + ")\\b");
-export function makeTeamCheck(teams) {
-  const known = new Set();
-  for (const tm of teams || []) for (const n of tm.names || []) known.add(t(n));
-  return (name) => known.has(t(name));
-}
-export function genericTeam(name, isKnown = () => false) {
+export function genericTeam(name, isKnown = isKnownTeam) {
   const x = t(name);
   if (!x) return false;
   if (isKnown(name)) return false;
@@ -273,14 +284,14 @@ export function classify(moves, m, coach, ctx) {
   if ((ctx.tombs || []).some((x) => sameEvent(x, m))) return { kind: "skip", why: "you deleted this move" };
   if (!m.is_new_development) return { kind: "skip", why: "background mention" };
   if (CAT[m.move_type] === "arrive" && (m.move_type === "Hired" ? !t(m.to_team) : false)) return { kind: "skip", why: "no destination" };
-  if (genericTeam(m.to_team, ctx.isKnown)) return { kind: "skip", why: `generic destination "${m.to_team}"` };
+  if (genericTeam(m.to_team)) return { kind: "skip", why: `generic destination "${m.to_team}"` };
   if (!keepMove(m, coach)) return { kind: "skip", why: "already in tracker / before tracking start" };
   return { kind: "new" };
 }
 const raw_rumor = (m) => m.certainty === "rumored";
 
 // Commits a batch of found moves onto the LATEST saved list (never a stale copy), honoring deletions.
-export function applyFound(latest, found, tombs, isKnown, roster) {
+export function applyFound(latest, found, tombs) {
   for (const f of found) {
     const m = f.move;
     const tgt = (f.targetId && latest.find((x) => x.id === f.targetId)) || latest.find((x) => sameEvent(x, m));
@@ -288,16 +299,18 @@ export function applyFound(latest, found, tombs, isKnown, roster) {
     if ((tombs || []).some((x) => sameEvent(x, m))) continue;
     latest.push(m);
   }
-  return cleanMoves(latest, roster, tombs, isKnown);
+  return cleanMoves(latest);
 }
 
-// Cleans the whole saved list: drops retired types/rumors/generic destinations, fixes dates, merges duplicates.
-export function cleanMoves(moves, roster, tombs = [], isKnown = () => false) {
-  const byRow = new Map((roster || []).map((c) => [c.row, c]));
-  const list = moves.filter((m) => CAT[m.move_type] && m.certainty !== "rumored")
+// Tidies the saved list: fixes types and dates, and merges cards that describe the same event.
+// It NEVER drops a card. Filters (tracker already updated, too old, generic team) only decide whether
+// a brand-new card gets created, in classify(). Once a card is saved, only Spencer can remove it.
+export function cleanMoves(moves) {
+  const list = moves
     .map((m) => {
       const mm = { ...m, sources: [...(m.sources || [])].sort((a, b) => String(a.date || "9").localeCompare(String(b.date || "9"))) };
       if (mm.move_type === "Hired" && strictSame(mm.from_team, mm.to_team)) mm.move_type = "Title Change";
+      else if (mm.origin === "scan" && mm.move_type === "Title Change" && t(mm.from_team) && t(mm.to_team) && !strictSame(mm.from_team, mm.to_team)) mm.move_type = "Hired";
       mm.first_reported = mm.first_reported && mm.origin === "manual" ? mm.first_reported : firstReported(mm);
       return mm;
     })
@@ -305,42 +318,22 @@ export function cleanMoves(moves, roster, tombs = [], isKnown = () => false) {
   const out = [];
   for (const mm of list) {
     const ex = out.find((x) => sameEvent(x, mm));
-    if (ex) {
-      // keep the user's decision if either copy was confirmed/dismissed
-      if (mm.status === "dismissed") ex.status = "dismissed";
-      absorb(ex, mm); continue;
-    }
-    if (mm.origin === "scan") {
-      if ((tombs || []).some((x) => sameEvent(x, mm))) continue;
-      if (genericTeam(mm.to_team, isKnown)) continue;
-      if (!keepMove(mm, byRow.get(mm.row))) continue;
-    }
-    out.push(tagMove(mm));
+    if (!ex) { out.push(tagMove(mm)); continue; }
+    // Dismissing one of two duplicates must not hide the other one.
+    if (ex.status === "dismissed" && mm.status !== "dismissed") ex.status = mm.status;
+    absorb(ex, mm);
   }
   for (const m of out) tagMove(m);
   return out.sort((a, b) => String(b.first_reported).localeCompare(String(a.first_reported)) || String(b.found_at).localeCompare(String(a.found_at)));
 }
 
-export const tombstoneOf = (m) => ({ id: m.id, row: m.row, coach_name: m.coach_name, move_type: m.move_type, from_team: m.from_team, to_team: m.to_team, first_reported: m.first_reported || firstReported(m), deleted_at: new Date().toISOString() });
+// Cards first reported before this date move to the "Past seasons" filter once the date arrives. They are never deleted.
+// Change it with the BTG_CAROUSEL_NEXT_SEASON env var (YYYY-MM-DD).
+export const NEXT_SEASON = () => process.env.BTG_CAROUSEL_NEXT_SEASON || "2027-09-01";
+export const isPastSeason = (m, today = new Date().toISOString().slice(0, 10)) =>
+  today >= NEXT_SEASON() && String(m.first_reported || firstReported(m)) < NEXT_SEASON();
 
-// One-time re-check of cards made under older, looser rules (unconfirmed scan cards only).
-async function recheckOld(log) {
-  const meta = await getMeta();
-  if ((meta.rechecked || 0) >= 4) return;
-  const roster = (await getRoster()).coaches;
-  const byRow = new Map(roster.map((c) => [c.row, c]));
-  const moves = await getMoves();
-  const drop = new Set();
-  for (const m of moves.filter((x) => x.origin === "scan" && x.status === "new")) {
-    try {
-      const v = await recheckCard(m, byRow.get(m.row));
-      if (v.verdict === "reject") { drop.add(m.id); log.rejected.push(`${m.coach_name} (${m.move_type}): ${v.reason}`); }
-    } catch (e) { log.errors.push(`Recheck ${m.coach_name}: ${e.message}`); }
-  }
-  const latest = await getMoves();
-  await setMoves(latest.filter((x) => !drop.has(x.id)));
-  await setMeta({ ...(await getMeta()), rechecked: 4 });
-}
+export const tombstoneOf = (m) => ({ id: m.id, row: m.row, coach_name: m.coach_name, move_type: m.move_type, from_team: m.from_team, to_team: m.to_team, first_reported: m.first_reported || firstReported(m), card: m, deleted_at: new Date().toISOString() });
 
 // Full scan: gather headlines, keep coaching-related ones, find roster names, ask Claude, save moves.
 // opts.chain = how many follow-up runs came before this one.
@@ -350,30 +343,31 @@ export async function runScan(trigger = "manual", opts = {}) {
   const chain = opts.chain || 0;
   const meta = await getMeta();
   if (meta.scanning && Date.now() - Date.parse(meta.scanning.startedAt) < 14.5 * 60e3) return { skipped: "A scan is already running" };
-  meta.scanning = { startedAt, trigger, chain, stage: chain ? `Continuing (part ${chain + 1})` : "Collecting headlines" };
-  await setMeta(meta);
+  const scanning = { startedAt, trigger, chain, stage: chain ? `Continuing (part ${chain + 1})` : "Collecting headlines" };
+  await patchMeta({ scanning });
 
   const log = { startedAt, trigger, chain, sources: {}, errors: [], rejected: [], skips: {}, collected: 0, newItems: 0, relevant: 0, withCandidates: 0, claudeCalls: 0, verifyCalls: 0, newMoves: 0, updatedMoves: 0, remaining: 0 };
   try {
-    await recheckOld(log);
-    const roster = (await getRoster()).coaches;
+    // A copy of every card is kept for each day of the last week.
+    if (!chain) await setJSON("backup-" + ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new Date().getUTCDay()], { savedAt: startedAt, moves: await getMoves() });
+    const rosterDoc = await getRoster();
+    const roster = rosterDoc.coaches;
     const idx = buildNameIndex(roster);
-    let isKnown = () => false;
-    try { isKnown = makeTeamCheck((await getTeams()).teams); } catch (e) { log.errors.push("Team list: " + e.message); }
+    try { setTeamDirectory((await getTeams()).teams); } catch (e) { log.errors.push("Team list: " + e.message); }
     const seen = await getJSON("seen", {});
     // Leftovers from an earlier run that ran out of time are read first, then fresh headlines.
     const backlog = await getJSON("backlog", []);
     // Follow-up runs only work through the backlog; the first run of a scan collects fresh headlines.
     const all = chain ? [] : await collect(log, roster, meta);
-    if (!chain) await setMeta({ ...(await getMeta()), nameCursor: meta.nameCursor, scanning: meta.scanning });
+    if (!chain) await patchMeta({ nameCursor: meta.nameCursor });
     log.collected = all.length;
     const keys = new Set();
     const fresh = [...backlog, ...all].filter((it) => !seen[it.key] && !keys.has(it.key) && keys.add(it.key));
     log.newItems = fresh.length;
-    const relevant = fresh.filter((it) => MOVE_WORDS.test(it.title + " " + it.text));
+    const relevant = fresh.filter((it) => it.needsBody || MOVE_WORDS.test(it.title + " " + it.text));
     log.relevant = relevant.length;
 
-    meta.scanning.stage = `Reading ${relevant.length} articles`; await setMeta(meta);
+    await patchMeta({ scanning: { ...scanning, stage: `Reading ${relevant.length} articles` } });
     // Working view = latest saved cards + cards found this run. Saves always re-read the latest list first,
     // so deletes/confirms made while a scan runs are never overwritten.
     let snapshot = await getMoves();
@@ -384,7 +378,10 @@ export async function runScan(trigger = "manual", opts = {}) {
     const checkpoint = () => (saving = saving.then(async () => {
       const batch = pending; pending = [];
       tombs = await getJSON("deleted", []);
-      const latest = applyFound(await getMoves(), batch, tombs, isKnown, roster);
+      // If a new tracker was uploaded while this scan was running, point these moves at the new rows.
+      const nowRoster = await getRoster();
+      if (nowRoster.updatedAt !== rosterDoc.updatedAt) relink(batch.map((p) => p.move), nowRoster.coaches, roster);
+      const latest = applyFound(await getMoves(), batch, tombs);
       await Promise.all([setMoves(latest), setJSON("seen", seen)]);
       snapshot = [...latest, ...pending.map((p) => p.move)];
     }).catch((e) => log.errors.push("Save: " + e.message)));
@@ -410,13 +407,13 @@ export async function runScan(trigger = "manual", opts = {}) {
             const coach = cands.find((c) => c.row === Number(raw.row));
             if (!coach) continue;
             let m = buildMove(raw, coach, it, now);
-            let c = classify(snapshot, m, coach, { tombs, isKnown });
+            let c = classify(snapshot, m, coach, { tombs });
             if (c.kind === "new") {
               log.verifyCalls++;
               const v = await verifyMove(it, m, coach);
               if (v.verdict !== "accept") { log.rejected.push(`${m.coach_name} (${m.move_type} ${m.from_team || "?"} → ${m.to_team || "-"}): ${v.reason}`); skip("rejected by fact-check"); continue; }
               m = buildMove({ ...raw, ...Object.fromEntries(Object.entries(v).filter(([k, val]) => ["move_type", "from_team", "from_title", "to_team", "to_title", "certainty"].includes(k) && val !== undefined)) }, coach, it, now);
-              c = classify(snapshot, m, coach, { tombs, isKnown });
+              c = classify(snapshot, m, coach, { tombs });
               if (c.kind === "skip") { skip(c.why); continue; }
             }
             if (c.kind === "skip") { skip(c.why); continue; }
@@ -449,12 +446,7 @@ export async function runScan(trigger = "manual", opts = {}) {
   log.finishedAt = new Date().toISOString();
   log.errors = log.errors.slice(0, 40);
   log.rejected = log.rejected.slice(0, 60);
-  const m2 = await getMeta();
-  delete m2.scanning;
-  if (meta.nameCursor !== undefined) m2.nameCursor = meta.nameCursor;
-  m2.lastScan = log;
-  m2.runs = [log, ...(m2.runs || [])].slice(0, 50);
-  await setMeta(m2);
+  await patchMeta({ scanning: undefined, lastScan: log, runs: [log, ...((await getMeta()).runs || [])].slice(0, 50) });
   log.continue = log.remaining > 0 && chain < MAX_CHAIN && !log.errors.some((e) => /API_KEY|Claude API 40[13]/.test(e));
   return log;
 }

@@ -6,14 +6,18 @@ const gnews = (q) =>
   `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`;
 const bing = (q) => `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss&count=100`;
 
-// FootballScoop has no RSS feed, so we read its listing pages and pull article links.
+// FootballScoop has no RSS feed. Its section pages load stories in the browser, so a scan only sees a few links there.
+// The homepage and the two carousel trackers are still worth reading for the links in their tables.
 export const SCOOP_PAGES = [
   "https://www.footballscoop.com/",
-  ...[0, 1, 2, 3, 4, 5].map((p) => `https://www.footballscoop.com/team/jobs-scoop/feed?page=${p}`),
-  ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((p) => `https://www.footballscoop.com/team/scoop/feed?page=${p}`),
-  // Carousel Scoop: FootballScoop's coaching-carousel hub (hires, firings, searches, plus its carousel table).
-  ...[0, 1, 2, 3, 4, 5].map((p) => `https://www.footballscoop.com/team/carousel-scoop/feed?page=${p}`),
+  "https://www.footballscoop.com/team/carousel-scoop/feed?page=0",
+  "https://www.footballscoop.com/team/coordinator-carousel-scoop/feed?page=0",
 ];
+// Its sitemaps list every story: the last few days, plus all of this month and last month.
+export function scoopSitemaps(now = new Date()) {
+  const month = (back) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1)).toISOString().slice(0, 7);
+  return ["news", `sitemap-${month(0)}`, `sitemap-${month(1)}`].map((n) => `https://www.footballscoop.com/sitemaps/${n}.xml`);
+}
 
 const BROAD = [
   ["FootballScoop", "site:footballscoop.com"],

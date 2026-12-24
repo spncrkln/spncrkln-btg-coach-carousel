@@ -137,21 +137,3 @@ ${JSON.stringify({ move_type: move.move_type, from_team: move.from_team, from_ti
   if (!m) return { verdict: "reject", reason: "No verdict returned" };
   try { return JSON.parse(m[0]); } catch { return { verdict: "reject", reason: "Unreadable verdict" }; }
 }
-
-// Re-check an existing card from its headlines only (used once to clean up cards made under older rules).
-export async function recheckCard(move, coach) {
-  const heads = (move.sources || []).slice(0, 12).map((s) => `- ${s.date || ""} ${s.source || ""}: ${s.title || ""}`).join("\n");
-  const user = `HEADLINES THAT PRODUCED THIS CARD
-${heads}
-
-TRACKER PROFILE
-${coach ? profile(coach) : move.coach_name}
-
-PROPOSED MOVE
-${JSON.stringify({ move_type: move.move_type, from_team: move.from_team, to_team: move.to_team, to_title: move.to_title, certainty: move.certainty, summary: move.summary })}
-
-You only have headlines, not full articles. Reject only if the headlines make it clear this is speculation/prediction/hot-seat/candidate talk, a generic destination, or background history. If the headlines plausibly report a real move, accept.`;
-  const text = await callClaude(VERIFY_SYSTEM, user, 800);
-  const m = text.match(/\{[\s\S]*\}/);
-  try { return m ? JSON.parse(m[0]) : { verdict: "accept" }; } catch { return { verdict: "accept" }; }
-}
