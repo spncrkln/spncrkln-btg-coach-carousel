@@ -364,14 +364,18 @@ function trackerUpdates(moves) {
       last = m;
     }
     const same = (current ? sameTeam(current, c.current) : !c.current) && norm(title) === norm(c.title || "");
+    // A newer move still waiting for review could change this row, so say so instead of calling it ready.
+    const waiting = S.moves.filter((m) => m.status === "new" && (m.row || m.coach_name) === (ms[0].row || ms[0].coach_name) && dateOf(m) >= dateOf(last))
+      .map((m) => `${m.move_type}${m.to_team ? ` to ${m.to_team}` : ""}`).join("; ");
     const [first, ...rest] = ms[0].coach_name.split(" ");
     rows.push({ ROW: ms[0].row || "", "FIRST NAME": c.first || first, "LAST NAME": c.last || rest.join(" "),
       "CURRENT SCHOOL/TEAM": current || "None", "COLLEGE(S) COACHED": colleges.join(", "), "HIGHEST/MOST RECENT POSITION": title,
       "NFL (Y/N)": nfl ? "Y" : "N", "NFL TEAM(S) COACHED": nflTeams.join(", ") || "None",
-      "NEEDS UPDATE?": same ? "No, tracker matches" : "Yes", "WHAT HAPPENED": ms.map((m) => `${m.move_type}${m.from_team ? ` from ${m.from_team}` : ""}${m.to_team ? ` to ${m.to_team}` : ""}`).join("; "),
+      "NEEDS UPDATE?": waiting ? `Review first: ${waiting}` : same ? "No, tracker matches" : "Yes", "WHAT HAPPENED": ms.map((m) => `${m.move_type}${m.from_team ? ` from ${m.from_team}` : ""}${m.to_team ? ` to ${m.to_team}` : ""}`).join("; "),
       "FIRST REPORTED": dateOf(last), SOURCE: last.sources?.[0]?.url || "" });
   }
-  return rows.sort((a, b) => (a["NEEDS UPDATE?"] === "Yes" ? 0 : 1) - (b["NEEDS UPDATE?"] === "Yes" ? 0 : 1) || (a.ROW || 1e9) - (b.ROW || 1e9));
+  const order = (x) => (x["NEEDS UPDATE?"] === "Yes" ? 0 : x["NEEDS UPDATE?"].startsWith("Review") ? 1 : 2);
+  return rows.sort((a, b) => order(a) - order(b) || (a.ROW || 1e9) - (b.ROW || 1e9));
 }
 function exportConfirmed() {
   const done = S.moves.filter((m) => m.status === "confirmed" && !m.past);
