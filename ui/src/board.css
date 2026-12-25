@@ -107,7 +107,7 @@
 .tm b { display: block; font-weight: 600; line-height: 1.15; }
 .tm small { display: block; font-size: 14px; line-height: 1.2; color: var(--dim); }
 .state { display: inline-flex; align-items: center; gap: 5px; font-size: 15px; color: var(--dim); }
-.state.ok { color: #0b7a45; }
+.state.yes { color: #0b7a45; font-weight: 600; }
 .same .state { display: none; }
 .line > .state { position: absolute; right: 24px; top: 24px; pointer-events: none; }
 .line > .quick { position: absolute; right: 20px; top: 13px; padding-left: 12px; background: #fcfdfd; }

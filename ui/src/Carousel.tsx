@@ -240,7 +240,7 @@ export default function Carousel() {
 type CardProps = { m: Move; on: boolean; toggle: (m: Move) => void; act: (m: Move, s: string) => void }
 const Quick = ({ m, act }: Pick<CardProps, 'm' | 'act'>) => <span className="quick"><button aria-label={`Confirm ${m.coach_name}`} title="Confirm" onClick={() => act(m, 'confirmed')}><Check size={18} /></button><button aria-label={`Dismiss ${m.coach_name}`} title="Dismiss" onClick={() => act(m, 'dismissed')}><X size={18} /></button></span>
 /** Says where a move stands, for lists that mix them. The board hides it when every card would say the same. */
-const State = ({ s }: { s: string }) => s === 'confirmed' ? <span className="state ok"><Check size={16} />Confirmed</span> : s === 'dismissed' ? <span className="state">Dismissed</span> : null
+const State = ({ s }: { s: string }) => s === 'confirmed' ? <span className="state yes"><Check size={16} />Confirmed</span> : s === 'dismissed' ? <span className="state">Dismissed</span> : null
 const Side = ({ team, title, word, slot }: { team?: string | null; title?: string | null; word: string; slot: string }) => (
   <div className={`side ${slot}`}>{team ? <span className="puck"><Logo name={team} size={50} /></span> : <span className="puck none" />}<b>{nice(team) || word}</b><span>{title}</span></div>
 )
