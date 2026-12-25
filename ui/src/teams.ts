@@ -69,3 +69,6 @@ export function sameTeam(a?: string | null, b?: string | null) {
 }
 
 export const levelOf = (m: { to_team?: string | null; from_team?: string | null }) => (findTeam(m.to_team) || findTeam(m.from_team))?.div || 'Other'
+
+/** Some tracker rows are typed in all caps. MICHIGAN reads as Michigan, LSU stays LSU. */
+export const nice = (n?: string | null) => (n && n.length > 4 && /^[A-Z .&]+$/.test(n) ? findTeam(n)?.names.find((x) => x !== n && x.toLowerCase() === n.toLowerCase()) || n.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : n || '')

@@ -16,7 +16,7 @@ export function Dialogs({ panel, close, data, remove, saved }: Props) {
     <Dialog open={!!panel} onOpenChange={(o) => !o && close()}>
       {panel?.kind === 'delete' && (
         <DialogContent className="max-w-[440px]">
-          <DialogTitle className="font-display text-[28px] font-medium leading-none">Delete this move?</DialogTitle>
+          <DialogTitle className="cond text-[30px] font-extrabold leading-none tracking-normal">Delete this move?</DialogTitle>
           <DialogDescription>{panel.move.coach_name}, {panel.move.move_type.toLowerCase()}. This can’t be undone, and scans will never bring it back. If you only want it out of the way, dismiss it instead.</DialogDescription>
           <div className="flex justify-end gap-2"><Button variant="outline" onClick={close}>Keep it</Button><Button variant="destructive" onClick={() => remove(panel.move)}>Delete move</Button></div>
         </DialogContent>
@@ -42,7 +42,7 @@ function AddMove({ data, close, saved }: { data: State; close: () => void; saved
   const box = 'h-10 w-full rounded border border-input bg-card px-3 text-base'
   return (
     <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
-      <div className="sm:col-span-2"><DialogTitle className="font-display text-[28px] font-medium leading-none">Log a move</DialogTitle><DialogDescription className="mt-2">For moves you hear about on X, a podcast or a phone call. Pick a name from your tracker and his row, team and title fill in.</DialogDescription></div>
+      <div className="sm:col-span-2"><DialogTitle className="cond text-[30px] font-extrabold leading-none tracking-normal">Log a move</DialogTitle><DialogDescription className="mt-2">For moves you hear about on X, a podcast or a phone call. Pick a name from your tracker and his row, team and title fill in.</DialogDescription></div>
       <Field label="Coach"><Input required list="coaches" autoComplete="off" value={f.coach_name} onChange={link} className="h-10 bg-card text-base" /><datalist id="coaches">{data.roster.coaches.filter((c) => c.first && c.last).map((c) => <option key={c.row} value={`${c.first} ${c.last}`}>{`Row ${c.row}, ${c.current || 'no team'}`}</option>)}</datalist></Field>
       <Field label="Tracker row"><Input type="number" min={4} value={f.row} onChange={set('row')} className="h-10 bg-card text-base" /></Field>
       <Field label="Type of move"><select value={f.move_type} onChange={set('move_type')} className={box}>{data.moveTypes.map((t) => <option key={t}>{t}</option>)}</select></Field>
@@ -62,7 +62,7 @@ function ScanLog({ data }: { data: State }) {
   const cols: [string, (r: ScanRun) => ReactNode][] = [['Headlines', (r) => r.collected], ['New', (r) => r.newItems], ['Coaching', (r) => r.relevant], ['Tracker names', (r) => r.withCandidates], ['Articles read', (r) => r.claudeCalls], ['New moves', (r) => r.newMoves], ['Carried over', (r) => r.remaining ?? 0]]
   return (
     <div className="min-w-0 space-y-4">
-      <div><DialogTitle className="font-display text-[28px] font-medium leading-none">Scan history and sources</DialogTitle>
+      <div><DialogTitle className="cond text-[30px] font-extrabold leading-none tracking-normal">Scan history and sources</DialogTitle>
         <DialogDescription className="mt-2 max-w-[78ch]">Scans run on their own about every 8 hours. Only articles that name a coach from your tracker get read, and a scan that runs out of time picks up where it left off.{last?.nameSearch && ` ${last.nameSearch}. Every coach is also searched by name in turn, so a full pass takes about three scans.`}{!!last?.skippedOld && ` The last scan skipped ${plural(last.skippedOld, 'move')} your tracker already shows.`}</DialogDescription></div>
       {runs.length ? (
         <div className="overflow-x-auto"><table className="w-full text-left text-[14px]">

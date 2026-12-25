@@ -2,30 +2,30 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Taken from the original Cross Check: near black, bone text, ochre. The two dimmer
-   text tones are lighter than they were, so small print can actually be read. */
+/* Coach Carousel is the magnet board in a coaches' office: whiteboard, black tape, name magnets in the color of
+   the move, team logos on round magnets. Its sister site, Coach Cross-Check, is black, ochre and serif. Keep them apart. */
 @layer base {
   :root {
-    --background: 210 11% 4%;   --foreground: 41 27% 88%;
-    --card: 210 14% 9%;         --card-foreground: 41 27% 88%;
-    --popover: 210 14% 11%;     --popover-foreground: 41 27% 88%;
-    --primary: 38 57% 51%;      --primary-foreground: 38 40% 7%;
-    --secondary: 210 13% 14%;   --secondary-foreground: 41 27% 88%;
-    --muted: 210 13% 12%;       --muted-foreground: 40 10% 66%;
-    --accent: 210 13% 15%;      --accent-foreground: 41 27% 92%;
-    --destructive: 6 52% 58%;   --destructive-foreground: 0 0% 100%;
-    --border: 212 12% 18%;      --input: 212 12% 24%;
-    --ring: 38 57% 51%;         --radius: 4px;
-    --good: 96 32% 60%; --warn: 38 60% 60%; --bad: 8 62% 66%; --info: 203 36% 64%;
-    color-scheme: dark;
+    --background: 0 0% 100%;    --foreground: 214 12% 12%;
+    --card: 0 0% 100%;          --card-foreground: 214 12% 12%;
+    --popover: 0 0% 100%;       --popover-foreground: 214 12% 12%;
+    --primary: 214 12% 12%;     --primary-foreground: 0 0% 100%;
+    --secondary: 206 22% 93%;   --secondary-foreground: 214 12% 12%;
+    --muted: 206 26% 95%;       --muted-foreground: 211 10% 34%;
+    --accent: 206 26% 93%;      --accent-foreground: 214 12% 12%;
+    --destructive: 5 75% 44%;   --destructive-foreground: 0 0% 100%;
+    --border: 210 12% 82%;      --input: 212 11% 58%;
+    --ring: 214 12% 12%;        --radius: 7px;
+    --good: 151 83% 26%; --warn: 39 100% 27%; --bad: 5 75% 44%; --info: 210 89% 34%;
+    color-scheme: light;
   }
   * { @apply border-border; }
   html, body, #root { height: 100%; }
-  body { @apply bg-background text-foreground font-sans antialiased; font-size: 15px; line-height: 1.5; }
+  body { @apply text-foreground font-sans antialiased; background: #d9dee3; font-size: 16px; line-height: 1.42; }
+  .cond { font-family: 'Barlow Condensed', system-ui, sans-serif; font-weight: 600 !important; }
   :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
-  a.src { color: hsl(var(--info)); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: hsl(var(--info) / .4); }
+  a.src { color: hsl(var(--info)); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: hsl(var(--info) / .4); overflow-wrap: anywhere; }
   a.src:hover { text-decoration-color: currentColor; }
-  ::selection { background: hsl(var(--primary) / .35); }
-  * { scrollbar-width: thin; scrollbar-color: hsl(var(--input)) transparent; }
+  * { scrollbar-width: thin; scrollbar-color: #98a1aa transparent; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
