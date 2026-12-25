@@ -106,6 +106,10 @@
 .tm { display: flex; gap: 12px; align-items: center; }
 .tm b { display: block; font-weight: 600; line-height: 1.15; }
 .tm small { display: block; font-size: 14px; line-height: 1.2; color: var(--dim); }
+.state { display: inline-flex; align-items: center; gap: 5px; font-size: 15px; color: var(--dim); }
+.state.ok { color: #0b7a45; }
+.same .state { display: none; }
+.line > .state { position: absolute; right: 24px; top: 24px; pointer-events: none; }
 .line > .quick { position: absolute; right: 20px; top: 13px; padding-left: 12px; background: #fcfdfd; }
 @media (prefers-reduced-motion: no-preference) { .more-box { animation: show .2s ease-out; } @keyframes show { from { opacity: 0; } } }
 
@@ -124,5 +128,7 @@
   .line .row { grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr); gap: 9px 8px; padding: 14px; }
   .line .strip { grid-column: 1 / -1; grid-row: 1; } .line time { grid-column: 1 / -1; grid-row: 3; font-size: 14px; }
   .tm { gap: 8px; } .tm small { display: none; }
+  .line > .state { position: static; padding: 0 14px 14px; }
   .line > .quick { position: static; padding: 0 14px 14px; background: none; } .line > .quick button { flex: 1; border-radius: 99px; height: 44px; }
 }
+@media (min-width: 821px) { .sheet:not(.same) .line .row { padding-right: 140px; } }

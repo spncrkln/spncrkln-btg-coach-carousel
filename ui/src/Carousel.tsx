@@ -13,6 +13,7 @@ const COLOR: Record<string, string> = { Hired: '#0b7a45', Promoted: '#0a5fb5', '
 /** A move he confirmed counts as confirmed even if only one outlet had it. The export already treats it that way. */
 const main = (m: Move) => (m.verified !== false || m.status === 'confirmed') && !m.historical && !m.past
 const QUEUES: [string, string, (m: Move) => boolean][] = [
+  ['all', 'Everything', () => true],
   ['confirmed', 'Confirmed', (m) => main(m) && m.status === 'confirmed'],
   ['new', 'Needs review', (m) => main(m) && m.status === 'new'],
   ['active', 'New and confirmed', (m) => main(m) && m.status !== 'dismissed'],
@@ -20,7 +21,6 @@ const QUEUES: [string, string, (m: Move) => boolean][] = [
   ['historical', 'Earlier deaths', (m) => !!m.historical],
   ['past', 'Past seasons', (m) => !!m.past],
   ['dismissed', 'Dismissed', (m) => m.status === 'dismissed'],
-  ['all', 'Everything', () => true],
 ]
 const month = (d: string) => new Date(d.slice(0, 7) + '-15T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
 const time = (d?: string | null) => (d ? new Date(d).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '')
@@ -45,7 +45,7 @@ function Logo({ name, size }: { name?: string | null; size: number }) {
 export default function Carousel() {
   const [data, setData] = useState<State | null>(null), [error, setError] = useState<string | null>(null), [teamCount, teamsIn] = useState(0)
   const [panel, setPanel] = useState<Panel>(null), [busy, setBusy] = useState<string | null>(null)
-  const [queue, setQueue] = useState('confirmed'), [types, setTypes] = useState<Set<string>>(new Set()), [level, setLevel] = useState('all'), [sort, setSort] = useState('new'), [q, setQ] = useState('')
+  const [queue, setQueue] = useState('all'), [types, setTypes] = useState<Set<string>>(new Set()), [level, setLevel] = useState('all'), [sort, setSort] = useState('new'), [q, setQ] = useState('')
   // The open card. Null when every card is closed.
   const [curId, setCur] = useState<string | null>(null), [view, setView] = useState<'cards' | 'list'>('cards')
   const wide = useWide(821), search = useRef<HTMLInputElement>(null), page = useRef<HTMLDivElement>(null), sheet = useRef<HTMLDivElement>(null), [width, setWidth] = useState(1300)
@@ -226,12 +226,12 @@ export default function Carousel() {
         <div className="flip" role="group" aria-label="Layout"><button aria-pressed={view === 'cards'} onClick={() => setView('cards')}><LayoutGrid size={16} />Cards</button><button aria-pressed={view === 'list'} onClick={() => setView('list')}><List size={16} />List</button></div>
       </div>
 
-      <main className={`sheet ${view}`} ref={sheet} style={{ ['--n' as string]: cols }}>
+      <main className={`sheet ${view} ${!q && ['confirmed', 'dismissed'].includes(queue) ? 'same' : ''}`} ref={sheet} style={{ ['--n' as string]: cols }}>
         {!data ? <div className="empty"><Empty title="Loading moves…" /></div> : !list.length ? <div className="empty"><Empty title={!plain ? 'No moves match' : queue === 'new' ? 'You’re all caught up' : queue === 'confirmed' ? 'Nothing confirmed yet' : 'Nothing here right now'}>{!plain ? 'Try another list or clear the filters.' : queue === 'new' ? 'New moves land here after each scan.' : queue === 'confirmed' ? 'Open Needs review and confirm the moves that check out.' : ''}</Empty></div>
           : view === 'cards' ? list.map((m, i) => [<Card key={m.id} m={m} on={i === at} toggle={toggle} act={act} />, i === after && more(cur!, ((at % cols) + 0.5) * (width / cols))])
           : list.map((m, i) => [(sort === 'new' || sort === 'old') && (i === 0 || when(list[i - 1]).slice(0, 7) !== when(m).slice(0, 7)) && <h2 key={'h' + m.id}>{month(when(m))}</h2>, <Line key={m.id} m={m} on={i === at} toggle={toggle} act={act}>{i === at && more(m)}</Line>])}
       </main>
-      {data && <Dialogs panel={panel} close={() => setPanel(null)} data={data} remove={remove} saved={async (m) => { setPanel(null); await load(); setQueue('confirmed'); setTypes(new Set()); setLevel('all'); setQ(''); setCur(m.id) }} />}
+      {data && <Dialogs panel={panel} close={() => setPanel(null)} data={data} remove={remove} saved={async (m) => { setPanel(null); await load(); setQueue('all'); setTypes(new Set()); setLevel('all'); setQ(''); setCur(m.id) }} />}
       <Toaster theme="light" position={wide ? 'bottom-center' : 'top-center'} />
     </div>
   )
@@ -239,6 +239,8 @@ export default function Carousel() {
 
 type CardProps = { m: Move; on: boolean; toggle: (m: Move) => void; act: (m: Move, s: string) => void }
 const Quick = ({ m, act }: Pick<CardProps, 'm' | 'act'>) => <span className="quick"><button aria-label={`Confirm ${m.coach_name}`} title="Confirm" onClick={() => act(m, 'confirmed')}><Check size={18} /></button><button aria-label={`Dismiss ${m.coach_name}`} title="Dismiss" onClick={() => act(m, 'dismissed')}><X size={18} /></button></span>
+/** Says where a move stands, for lists that mix them. The board hides it when every card would say the same. */
+const State = ({ s }: { s: string }) => s === 'confirmed' ? <span className="state ok"><Check size={16} />Confirmed</span> : s === 'dismissed' ? <span className="state">Dismissed</span> : null
 const Side = ({ team, title, word, slot }: { team?: string | null; title?: string | null; word: string; slot: string }) => (
   <div className={`side ${slot}`}>{team ? <span className="puck"><Logo name={team} size={50} /></span> : <span className="puck none" />}<b>{nice(team) || word}</b><span>{title}</span></div>
 )
@@ -255,7 +257,7 @@ function Card({ m, on, toggle, act }: CardProps) {
           <svg className="mark" viewBox="0 0 90 40" preserveAspectRatio="none" aria-hidden><path className="ln" pathLength={1} d={`M4 ${21 + bow / 3}Q42 ${17 - bow} 83 20`} /><path className="hd" d="M70 9L84 20L69 30" /></svg>
           <Side slot="b" team={m.to_team} title={m.to_title} word={outWord(m)} /></>}
       </div>
-      <div className="foot"><time>{day(when(m), false)}</time>{m.status === 'new' && <Quick m={m} act={act} />}<ChevronDown className="chev" size={20} aria-hidden /></div>
+      <div className="foot"><time>{day(when(m), false)}</time>{m.status === 'new' ? <Quick m={m} act={act} /> : <State s={m.status} />}<ChevronDown className="chev" size={20} aria-hidden /></div>
     </article>
   )
 }
@@ -266,7 +268,7 @@ function Line({ m, on, toggle, act, children }: CardProps & { children: React.Re
         <time>{day(when(m), false)}</time><span className="strip"><b>{m.coach_name}</b><span>{m.move_type}</span></span>
         <span className="tm">{m.from_team && <><Logo name={m.from_team} size={34} /><span><b>{nice(m.from_team)}</b><small>{m.from_title}</small></span></>}</span><ArrowRight size={20} color={COLOR[m.move_type]} />
         <span className="tm">{m.to_team && !stays(m) && <Logo name={m.to_team} size={34} />}<span><b>{stays(m) ? 'Same team' : nice(m.to_team) || outWord(m)}</b><small>{m.to_title}</small></span></span></button>
-      {m.status === 'new' && !on && <Quick m={m} act={act} />}
+      {m.status !== 'new' ? <State s={m.status} /> : !on && <Quick m={m} act={act} />}
       {children}
     </div>
   )
